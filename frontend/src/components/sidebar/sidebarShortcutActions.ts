@@ -17,8 +17,18 @@ export const buildNewQueryTabFromSidebarNode = (
     return null;
   }
   const connectionId = String(node.dataRef.id);
-  if (node.type === 'database') {
-    const dbName = String(node.dataRef.dbName || node.title || '').trim();
+  if (node.type === 'connection') {
+    return {
+      id: `query-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      title: translate('query.new'),
+      type: 'query',
+      connectionId,
+      dbName: '',
+      query: '',
+    };
+  }
+  if (node.type === 'database' || node.type === 'object-group') {
+    const dbName = String(node.dataRef.dbName || (node.type === 'database' ? node.title : '') || '').trim();
     if (!dbName) {
       return null;
     }

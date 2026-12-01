@@ -363,6 +363,112 @@ export const findSidebarNodePathByKey = (
   return null;
 };
 
+const getSidebarNodeAtPath = (
+  nodes: SidebarLocateTreeNodeLike[],
+  path: string[],
+): SidebarLocateTreeNodeLike | null => {
+  if (!path.length) return null;
+  let currentNodes = nodes;
+  let current: SidebarLocateTreeNodeLike | null = null;
+  for (const key of path) {
+    current = currentNodes.find((node) => String(node.key) === key) || null;
+    if (!current) return null;
+    currentNodes = current.children || [];
+  }
+  return current;
+};
+
+const matchesLocateDatabaseNode = (
+  node: SidebarLocateTreeNodeLike | null | undefined,
+  target: Pick<SidebarLocateTarget, 'connectionId' | 'dbName'>,
+): boolean => {
+  if (!node || node.type !== 'database') return false;
+  const dataRef = node.dataRef || {};
+  const nodeConnectionId = toTrimmedString(dataRef.id || dataRef.connectionId);
+  const nodeDbName = toTrimmedString(dataRef.dbName || node.title);
+  return nodeConnectionId === target.connectionId && nodeDbName === target.dbName;
+};
+
+/**
+ * 按 connectionId + dbName 定位数据库节点路径。
+ * 不能只信 `${connectionId}-${dbName}` key：短连接 ID / 连字符库名会与其他连接撞 key。
+ */
+export const findSidebarDatabasePathForLocate = (
+  nodes: SidebarLocateTreeNodeLike[],
+  target: Pick<SidebarLocateTarget, 'connectionId' | 'dbName' | 'databaseKey' | 'connectionKey'>,
+): string[] | null => {
+  const byKey = findSidebarNodePathByKey(nodes, target.databaseKey);
+  if (byKey) {
+    const leaf = getSidebarNodeAtPath(nodes, byKey);
+    if (
+      matchesLocateDatabaseNode(leaf, target)
+      && byKey.includes(target.connectionKey)
+    ) {
+      return byKey;
+    }
+  }
+
+  const walk = (
+    currentNodes: SidebarLocateTreeNodeLike[],
+    ancestorPath: string[],
+  ): string[] | null => {
+    for (const node of currentNodes) {
+      const nodeKey = String(node.key);
+      const path = [...ancestorPath, nodeKey];
+      if (matchesLocateDatabaseNode(node, target)) {
+        return path;
+      }
+      if (node.children?.length) {
+        const childPath = walk(node.children, path);
+        if (childPath) return childPath;
+      }
+    }
+    return null;
+  };
+
+  return walk(nodes, []);
+};
+
+const matchesLocateConnectionAndDatabase = (
+  node: SidebarLocateTreeNodeLike | null | undefined,
+  target: Pick<SidebarLocateTarget, 'connectionId' | 'dbName'>,
+): boolean => {
+  if (!node) return false;
+  const dataRef = node.dataRef || {};
+  const nodeConnectionId = toTrimmedString(dataRef.id || dataRef.connectionId);
+  const nodeDbName = toTrimmedString(dataRef.dbName || (node.type === 'database' ? node.title : ''));
+  return nodeConnectionId === target.connectionId && nodeDbName === target.dbName;
+};
+
+/**
+ * 当前侧栏选中是否已经指向 locate 目标，避免新建查询后重复 silent locate 造成同名库表漂移。
+ */
+export const doesSidebarSelectionMatchLocateTarget = (
+  selectedKeys: Array<string | number> | null | undefined,
+  nodes: SidebarLocateTreeNodeLike[],
+  target: SidebarLocateTarget,
+): boolean => {
+  if (!selectedKeys || selectedKeys.length !== 1) return false;
+  const selectedKey = String(selectedKeys[0] ?? '').trim();
+  if (!selectedKey) return false;
+
+  const selectedPath = findSidebarNodePathByKey(nodes, selectedKey);
+  const selectedNode = selectedPath
+    ? getSidebarNodeAtPath(nodes, selectedPath)
+    : null;
+  if (!selectedNode) return false;
+
+  if (target.objectGroup === 'database') {
+    // 已停在目标库或其下任意节点时，不必再跳到库节点（尤其要挡住跨连接同名库）
+    return matchesLocateConnectionAndDatabase(selectedNode, target);
+  }
+  if (target.objectGroup === 'externalSqlFiles') {
+    return matchesLocateObjectNode(selectedNode, target);
+  }
+  return matchesLocateObjectNode(selectedNode, target)
+    || matchesLocateObjectNode(selectedNode, target, { allowUnqualifiedSchemaMatch: true });
+};
+
 const matchesLocateObjectName = (
   target: SidebarLocateTarget,
   nodeObjectName: string,
@@ -618,8 +724,29 @@ export const findSidebarNodePathForLocate = (
   nodes: SidebarLocateTreeNodeLike[],
   target: SidebarLocateTarget,
 ): string[] | null => {
+  if (target.objectGroup === 'database') {
+    return findSidebarDatabasePathForLocate(nodes, target);
+  }
+
   const exactPath = findSidebarNodePathByKey(nodes, target.targetKey);
-  if (exactPath) return exactPath;
+  if (exactPath) {
+    const leaf = getSidebarNodeAtPath(nodes, exactPath);
+    // key 可能因「连接 ID + 库名」拼接与其它连接冲突；命中后必须再校验归属
+    const exactPathBelongsToTarget = !!leaf
+      && exactPath.includes(target.connectionKey)
+      && (
+        matchesLocateObjectNode(leaf, target)
+        || matchesLocateObjectNode(leaf, target, { allowUnqualifiedSchemaMatch: true })
+        || (
+          // 部分 tabId 与树 key 一致，但 dataRef 不完整时，至少要求路径落在目标库下
+          exactPath.includes(target.databaseKey)
+          && toTrimmedString(leaf.dataRef?.id || leaf.dataRef?.connectionId) === target.connectionId
+        )
+      );
+    if (exactPathBelongsToTarget) {
+      return exactPath;
+    }
+  }
 
   const strictPath = findSidebarNodePathForLocateByObject(nodes, target);
   if (strictPath) return strictPath;

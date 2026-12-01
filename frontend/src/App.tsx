@@ -1678,29 +1678,21 @@ function App() {
       let db = '';
       let tableName = '';
 
-      // Priority: Active Tab Context (if connection still valid) > Sidebar Selection (activeContext)
-      if (activeTabId) {
+      // Priority: Sidebar selection (activeContext) > Active Tab
+      // Ctrl+Shift+Q / 新建查询应以侧栏当前连接为准，避免同名库表漂到其它连接的活动 Tab
+      if (activeContext?.connectionId && connections.some(c => c.id === activeContext.connectionId)) {
+          connId = activeContext.connectionId;
+          db = activeContext.dbName || '';
+          tableName = String(activeContext.tableName || '').trim();
+      }
+
+      if (!connId && activeTabId) {
           const currentTab = tabs.find(t => t.id === activeTabId);
           if (currentTab && currentTab.connectionId && connections.some(c => c.id === currentTab.connectionId)) {
               connId = currentTab.connectionId;
               db = currentTab.dbName || '';
               tableName = String(currentTab.tableName || '').trim();
           }
-      }
-
-      // Fallback: Sidebar selection context (only if connection still valid)
-      if (!connId && activeContext?.connectionId && connections.some(c => c.id === activeContext.connectionId)) {
-          connId = activeContext.connectionId;
-          db = activeContext.dbName || '';
-          tableName = String(activeContext.tableName || '').trim();
-      } else if (
-          connId
-          && !tableName
-          && activeContext?.connectionId === connId
-          && String(activeContext.dbName || '') === db
-      ) {
-          // 当前 tab 无表对象时，沿用侧栏选中的表名
-          tableName = String(activeContext.tableName || '').trim();
       }
 
       const connection = connections.find((item) => item.id === connId);

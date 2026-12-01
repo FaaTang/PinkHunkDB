@@ -168,6 +168,8 @@ import {
 import {
     findSidebarNodePathByKey,
     findSidebarNodePathForLocate,
+    doesSidebarSelectionMatchLocateTarget,
+    findSidebarDatabasePathForLocate,
     normalizeSidebarLocateObjectRequest,
     normalizeSidebarLocateObjectRequestFromTab,
     resolveSidebarLocateTarget,
@@ -1412,8 +1414,16 @@ const Sidebar: React.FC<{
           }
 
           const target = resolveSidebarLocateTarget(request, { groupBySchema: false });
+          if (doesSidebarSelectionMatchLocateTarget(
+              selectedKeysRef.current,
+              treeDataRef.current as SidebarLocateTreeNodeLike[],
+              target,
+          )) {
+              setActiveContext({ connectionId: request.connectionId, dbName: request.dbName });
+              return true;
+          }
           const dbLoadKey = `dbs-${request.connectionId}`;
-          let path = findSidebarNodePathByKey(treeDataRef.current as SidebarLocateTreeNodeLike[], target.databaseKey);
+          let path = findSidebarDatabasePathForLocate(treeDataRef.current as SidebarLocateTreeNodeLike[], target);
           if (!path) {
               const connectionNode = findTreeNodeByKey(treeDataRef.current, target.connectionKey);
               if (!connectionNode) {
@@ -1431,7 +1441,7 @@ const Sidebar: React.FC<{
               }
           }
 
-          path = findSidebarNodePathByKey(treeDataRef.current as SidebarLocateTreeNodeLike[], target.databaseKey);
+          path = findSidebarDatabasePathForLocate(treeDataRef.current as SidebarLocateTreeNodeLike[], target);
           if (!path) {
               notifyWarning(t('sidebar.message.locate_database_not_found', { database: request.dbName }));
               return false;
@@ -1468,11 +1478,24 @@ const Sidebar: React.FC<{
                       ? t('sidebar.locate.object.routine')
                       : t('sidebar.locate.object.table');
 
+      if (doesSidebarSelectionMatchLocateTarget(
+          selectedKeysRef.current,
+          treeDataRef.current as SidebarLocateTreeNodeLike[],
+          target,
+      )) {
+          setActiveContext({
+              connectionId: request.connectionId,
+              dbName: request.dbName,
+              ...(String(request.tableName || '').trim() ? { tableName: String(request.tableName).trim() } : {}),
+          });
+          return true;
+      }
+
       let path = findSidebarNodePathForLocate(treeDataRef.current as SidebarLocateTreeNodeLike[], target);
       const dbLoadKey = `dbs-${request.connectionId}`;
       const tableLoadKey = `tables-${request.connectionId}-${request.dbName}`;
 
-      if (!path && !findSidebarNodePathByKey(treeDataRef.current as SidebarLocateTreeNodeLike[], target.databaseKey)) {
+      if (!path && !findSidebarDatabasePathForLocate(treeDataRef.current as SidebarLocateTreeNodeLike[], target)) {
           const connectionNode = findTreeNodeByKey(treeDataRef.current, target.connectionKey);
           if (!connectionNode) {
               notifyWarning(t('sidebar.message.locate_connection_not_in_tree'));
@@ -1489,7 +1512,9 @@ const Sidebar: React.FC<{
           }
       }
 
-      const dbNode = findTreeNodeByKey(treeDataRef.current, target.databaseKey);
+      const dbPath = findSidebarDatabasePathForLocate(treeDataRef.current as SidebarLocateTreeNodeLike[], target);
+      const dbNodeKey = dbPath?.[dbPath.length - 1] || '';
+      const dbNode = dbNodeKey ? findTreeNodeByKey(treeDataRef.current, dbNodeKey) : null;
       if (!dbNode) {
           notifyWarning(t('sidebar.message.locate_database_not_found', { database: request.dbName }));
           return false;
@@ -3022,13 +3047,20 @@ const Sidebar: React.FC<{
           return null;
       }
       const key = selectedKeysRef.current[0];
-      // 优先从树数据取完整节点，避免 selectedNodes 丢失 type/dataRef
+      // 优先使用点击时缓存的节点：全树 DFS 在「连接 ID + 库名」撞 key 时可能命中其他连接
+      const selectedNodesFromRef = selectedNodesRef.current;
+      if (
+          selectedNodesFromRef.length === 1
+          && selectedNodesFromRef[0]
+          && String(selectedNodesFromRef[0].key) === String(key)
+      ) {
+          return selectedNodesFromRef[0];
+      }
       const fromTree = findTreeNodeByKeyRef.current(visibleTreeDataRef.current, key)
           || findTreeNodeByKeyRef.current(treeDataRef.current, key);
       if (fromTree) {
           return fromTree;
       }
-      const selectedNodesFromRef = selectedNodesRef.current;
       if (selectedNodesFromRef.length === 1 && selectedNodesFromRef[0]) {
           return selectedNodesFromRef[0];
       }

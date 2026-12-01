@@ -755,14 +755,30 @@ describe('Sidebar locate toolbar', () => {
     );
 
     expect(syncEffectSource).toContain('activeTabSidebarSyncKeyRef.current = syncKey;');
-    expect(syncEffectSource).toContain("void locateObjectInSidebarRef.current({ ...locateRequest, silent: true })");
+    expect(syncEffectSource).toContain('locateObjectInSidebarRef.current({ ...locateRequest, silent: true })');
     expect(syncEffectSource).toContain("activeTabSidebarSyncKeyRef.current = '';");
     expect(syncEffectSource).toContain('if (!located && activeTabSidebarSyncKeyRef.current === syncKey)');
     expect(syncEffectSource).toContain('activeTabSidebarLocateRetriedKeysRef');
     expect(syncEffectSource).toContain('setActiveTabSidebarLocateRetryToken');
     expect(syncEffectSource).not.toContain('.finally(() => {');
     expect(syncEffectSource.indexOf('activeTabSidebarSyncKeyRef.current = syncKey;'))
-      .toBeLessThan(syncEffectSource.indexOf('void locateObjectInSidebarRef.current'));
+      .toBeLessThan(syncEffectSource.indexOf('locateObjectInSidebarRef.current({ ...locateRequest, silent: true })'));
+  });
+
+  it('guards locate and new-query selection against cross-connection same-name drift', () => {
+    const source = readSidebarSource();
+    const helpersSource = readSourceFile('./sidebar/sidebarHelpers.ts');
+    const shortcutActionsSource = readSourceFile('./sidebar/sidebarShortcutActions.ts');
+    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+
+    expect(source).toContain('doesSidebarSelectionMatchLocateTarget');
+    expect(source).toContain('findSidebarDatabasePathForLocate');
+    expect(source).toContain('优先使用点击时缓存的节点');
+    expect(helpersSource).toContain("node?.type === 'connection'");
+    expect(helpersSource).toContain("node?.type === 'object-group'");
+    expect(shortcutActionsSource).toContain("node.type === 'connection'");
+    expect(shortcutActionsSource).toContain("node.type === 'object-group'");
+    expect(appSource).toContain('Priority: Sidebar selection (activeContext) > Active Tab');
   });
 
   it('passes the exact tree key when locating a command-search object node', () => {

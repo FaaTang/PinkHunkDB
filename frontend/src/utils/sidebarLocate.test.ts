@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  doesSidebarSelectionMatchLocateTarget,
+  findSidebarDatabasePathForLocate,
   findSidebarNodePathByKey,
   findSidebarNodePathForLocate,
   normalizeSidebarLocateObjectRequest,
@@ -1250,5 +1252,151 @@ describe('sidebarLocate', () => {
       'external-sql-directory:C:/Users/me/sql',
       'external-sql-file:C:/Users/me/sql/report.sql',
     ]);
+  });
+
+  it('does not confuse same-named databases across connections when hyphen keys collide', () => {
+    // connection "prod" + db "app" 与 connection "prod-app" 共享 key "prod-app"
+    const tree = [
+      {
+        key: 'prod-app',
+        type: 'connection',
+        dataRef: { id: 'prod-app' },
+        children: [
+          {
+            key: 'prod-app-users',
+            type: 'database',
+            dataRef: { id: 'prod-app', dbName: 'users' },
+            children: [
+              {
+                key: 'prod-app-users-orders',
+                type: 'table',
+                dataRef: { id: 'prod-app', dbName: 'users', tableName: 'orders' },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        key: 'prod',
+        type: 'connection',
+        dataRef: { id: 'prod' },
+        children: [
+          {
+            key: 'prod-app',
+            type: 'database',
+            dataRef: { id: 'prod', dbName: 'app' },
+            children: [
+              {
+                key: 'prod-app-orders',
+                type: 'table',
+                dataRef: { id: 'prod', dbName: 'app', tableName: 'orders' },
+              },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const databaseTarget = resolveSidebarLocateTarget({
+      connectionId: 'prod',
+      dbName: 'app',
+      tableName: '',
+      objectGroup: 'database',
+    }, { groupBySchema: false });
+
+    expect(findSidebarDatabasePathForLocate(tree, databaseTarget)).toEqual([
+      'prod',
+      'prod-app',
+    ]);
+    expect(findSidebarNodePathByKey(tree, 'prod-app')).toEqual(['prod-app']);
+
+    const tableTarget = resolveSidebarLocateTarget({
+      tabId: 'prod-app-orders',
+      connectionId: 'prod',
+      dbName: 'app',
+      tableName: 'orders',
+      objectGroup: 'tables',
+    }, { groupBySchema: false });
+
+    expect(findSidebarNodePathForLocate(tree, tableTarget)).toEqual([
+      'prod',
+      'prod-app',
+      'prod-app-orders',
+    ]);
+  });
+
+  it('keeps same-named tables on different connections from stealing locate', () => {
+    const tree = [
+      {
+        key: 'conn-a',
+        children: [
+          {
+            key: 'conn-a-main',
+            type: 'database',
+            dataRef: { id: 'conn-a', dbName: 'main' },
+            children: [
+              {
+                key: 'conn-a-main-tables',
+                dataRef: { id: 'conn-a', dbName: 'main', groupKey: 'tables' },
+                children: [
+                  {
+                    key: 'conn-a-main-users',
+                    type: 'table',
+                    dataRef: { id: 'conn-a', dbName: 'main', tableName: 'users' },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        key: 'conn-b',
+        children: [
+          {
+            key: 'conn-b-main',
+            type: 'database',
+            dataRef: { id: 'conn-b', dbName: 'main' },
+            children: [
+              {
+                key: 'conn-b-main-tables',
+                dataRef: { id: 'conn-b', dbName: 'main', groupKey: 'tables' },
+                children: [
+                  {
+                    key: 'conn-b-main-users',
+                    type: 'table',
+                    dataRef: { id: 'conn-b', dbName: 'main', tableName: 'users' },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const target = resolveSidebarLocateTarget({
+      connectionId: 'conn-b',
+      dbName: 'main',
+      tableName: 'users',
+      objectGroup: 'tables',
+    }, { groupBySchema: false });
+
+    expect(findSidebarNodePathForLocate(tree, target)).toEqual([
+      'conn-b',
+      'conn-b-main',
+      'conn-b-main-tables',
+      'conn-b-main-users',
+    ]);
+    expect(doesSidebarSelectionMatchLocateTarget(['conn-b-main-users'], tree, target)).toBe(true);
+    expect(doesSidebarSelectionMatchLocateTarget(['conn-a-main-users'], tree, target)).toBe(false);
+    expect(doesSidebarSelectionMatchLocateTarget(['conn-b-main-tables'], tree, {
+      ...resolveSidebarLocateTarget({
+        connectionId: 'conn-b',
+        dbName: 'main',
+        tableName: '',
+        objectGroup: 'database',
+      }, { groupBySchema: false }),
+    })).toBe(true);
   });
 });

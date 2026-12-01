@@ -521,7 +521,9 @@ export const isSidebarTreeDesignShortcutNode = (
 export const isSidebarTreeNewQueryShortcutNode = (
   node: Pick<SidebarNodeLike, 'type'> | null | undefined,
 ): boolean => (
-  node?.type === 'database'
+  node?.type === 'connection'
+  || node?.type === 'database'
+  || node?.type === 'object-group'
   || node?.type === 'table'
   || node?.type === 'view'
   || node?.type === 'materialized-view'
