@@ -1562,6 +1562,10 @@ const DataGrid: React.FC<DataGridProps> = ({
   const autoCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoCommitChangeTokenRef = useRef(0);
   const autoCommitFailedTokenRef = useRef(-1);
+  // 记录已成功提交的变更令牌：请求返回后、状态尚未清空的这段时间内不再重复提交同一批变更
+  const autoCommitDoneTokenRef = useRef(-1);
+  // 提交请求在途闸门：自动提交与手动提交共用，避免同一批变更被并发发送两次
+  const commitInFlightRef = useRef(false);
   const clearAutoCommitTimer = useCallback(() => {
       if (autoCommitTimerRef.current) {
           clearTimeout(autoCommitTimerRef.current);
@@ -1588,6 +1592,7 @@ const DataGrid: React.FC<DataGridProps> = ({
   useEffect(() => {
       autoCommitChangeTokenRef.current += 1;
       autoCommitFailedTokenRef.current = -1;
+      autoCommitDoneTokenRef.current = -1;
   }, [addedRows, modifiedRows, deletedRowKeys]);
 
   const rowClassName = useCallback((record: Item) => {
@@ -2811,6 +2816,10 @@ const DataGrid: React.FC<DataGridProps> = ({
   const handleCommit = useCallback(async (source: 'manual' | 'auto' = 'manual') => {
       clearAutoCommitTimer();
       if (!connectionId || !tableName) return;
+      // 已有提交在途时直接忽略：自动提交由多次渲染反复触发，重复发送会让第二次 UPDATE 因旧值已被改掉而报「no rows matched」
+      if (commitInFlightRef.current) {
+          return;
+      }
       const conn = connections.find(c => c.id === connectionId);
       if (!conn) return;
       const changeSetResult = buildDataGridCommitChangeSet({
@@ -2849,14 +2858,33 @@ const DataGrid: React.FC<DataGridProps> = ({
       
       const startTime = Date.now();
       const countFallback = effectiveEditLocator?.fallbackMode === 'count-where';
-      const res = await ApplyChanges(buildRpcConnectionConfig(config) as any, dbName || '', tableName, {
-          inserts,
-          updates,
-          deletes,
-          locatorStrategy: effectiveEditLocator?.strategy || '',
-          fallbackLocateEnabled: countFallback,
-          fallbackFieldMaxLen: 255,
-      } as any);
+      // 记录本次提交对应的变更令牌：成功/失败都只标记这一批，避免误吞提交期间新产生的编辑
+      const commitChangeToken = autoCommitChangeTokenRef.current;
+      // 置位在途标记：从发起请求到本地变更清空之间，任何重渲染再次触发的自动提交都会被拦掉
+      commitInFlightRef.current = true;
+      let res: any;
+      try {
+          res = await ApplyChanges(buildRpcConnectionConfig(config) as any, dbName || '', tableName, {
+              inserts,
+              updates,
+              deletes,
+              locatorStrategy: effectiveEditLocator?.strategy || '',
+              fallbackLocateEnabled: countFallback,
+              fallbackFieldMaxLen: 255,
+          } as any);
+      } catch (e: any) {
+          commitInFlightRef.current = false;
+          // 网络或驱动异常时也要解除在途标记，否则后续提交会被永久拦住
+          if (source === 'auto') {
+              // 标记本批变更自动提交失败，避免异常路径下无限重试
+              autoCommitFailedTokenRef.current = commitChangeToken;
+          }
+          const rawErrorMessage = e?.message || String(e);
+          void message.error(source === 'auto'
+              ? translateDataGrid('data_grid.message.auto_commit_failed', { detail: rawErrorMessage })
+              : translateDataGrid('data_grid.message.commit_failed', { detail: rawErrorMessage }));
+          return;
+      }
       const duration = Date.now() - startTime;
       const applyResult = (res?.data && typeof res.data === 'object')
           ? res.data as {
@@ -2879,6 +2907,8 @@ const DataGrid: React.FC<DataGridProps> = ({
       
       if (res.success) {
           autoCommitFailedTokenRef.current = -1;
+          // 记录本次提交的变更令牌；在本地 pending 清空之前，即使重新渲染也不重复提交
+          autoCommitDoneTokenRef.current = commitChangeToken;
           addSqlLog({
               id: Date.now().toString(),
               timestamp: Date.now(),
@@ -2920,7 +2950,7 @@ const DataGrid: React.FC<DataGridProps> = ({
               dbName
           });
           if (source === 'auto') {
-              autoCommitFailedTokenRef.current = autoCommitChangeTokenRef.current;
+              autoCommitFailedTokenRef.current = commitChangeToken;
           }
           const multiHitDetail = applyResult?.details?.find((d) => d.reasonType === 'non_unique');
           const affected = multiHitDetail?.affectedRows;
@@ -2931,6 +2961,8 @@ const DataGrid: React.FC<DataGridProps> = ({
               ? translateDataGrid('data_grid.message.auto_commit_failed', { detail: failMessage })
               : translateDataGrid('data_grid.message.commit_failed', { detail: failMessage }));
       }
+      // 无论成功失败都解除在途标记，允许用户下一次编辑再次触发提交
+      commitInFlightRef.current = false;
   }, [
       clearAutoCommitTimer,
       connectionId,
@@ -2957,6 +2989,11 @@ const DataGrid: React.FC<DataGridProps> = ({
           return;
       }
       if (autoCommitFailedTokenRef.current === autoCommitChangeTokenRef.current) {
+          clearAutoCommitTimer();
+          return;
+      }
+      // 该批变更已提交成功但本地状态尚未清空，避免同一批变更二次提交
+      if (autoCommitDoneTokenRef.current === autoCommitChangeTokenRef.current) {
           clearAutoCommitTimer();
           return;
       }

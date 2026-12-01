@@ -444,7 +444,7 @@ const matchesLocateConnectionAndDatabase = (
  * 当前侧栏选中是否已经指向 locate 目标，避免新建查询后重复 silent locate 造成同名库表漂移。
  */
 export const doesSidebarSelectionMatchLocateTarget = (
-  selectedKeys: Array<string | number> | null | undefined,
+  selectedKeys: readonly unknown[] | null | undefined,
   nodes: SidebarLocateTreeNodeLike[],
   target: SidebarLocateTarget,
 ): boolean => {
