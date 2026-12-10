@@ -584,6 +584,8 @@ const readSqlQualifiedTableRef = (
 /**
  * Finds physical table sources from top-level FROM / JOIN / comma-join lists.
  * Derived tables `(SELECT ...)` are ignored here; use findSqlSubqueryRanges for those.
+ * Only statements that actually contain a top-level SELECT contribute sources (this also
+ * covers `WITH ... SELECT`), so `DELETE FROM t` / `UPDATE t SET ...` never produce probes.
  */
 export const findSqlJoinTableSources = (
   sql: string,
@@ -610,6 +612,10 @@ export const findSqlJoinTableSources = (
   let parenDepth = 0;
   let inFromClause = false;
   let expectTable = false;
+  // 当前语句（顶层、括号外）是否出现过 SELECT（`WITH ... SELECT` 也算）。
+  // 只有真正的查询语句才允许把 FROM/JOIN 后面的标识符当成表源；
+  // 否则 `DELETE FROM sys_menu` 会被误判成 FROM 子句，凭空生成 `SELECT * FROM sys_menu` 探针。
+  let statementHasQueryKeyword = false;
 
   const pushSource = (source: SqlJoinTableSourceRange | null) => {
     if (!source) return;
@@ -763,6 +769,7 @@ export const findSqlJoinTableSources = (
     if ((ch === ';' || ch === '；')) {
       inFromClause = false;
       expectTable = false;
+      statementHasQueryKeyword = false;
       continue;
     }
 
@@ -781,7 +788,17 @@ export const findSqlJoinTableSources = (
     }
     const token = text.slice(index, tokenEnd).toLowerCase();
 
+    if (token === 'select') {
+      statementHasQueryKeyword = true;
+      index = tokenEnd - 1;
+      continue;
+    }
+
     if (token === 'from') {
+      if (!statementHasQueryKeyword) {
+        index = tokenEnd - 1;
+        continue;
+      }
       inFromClause = true;
       expectTable = true;
       index = tokenEnd - 1;
@@ -789,6 +806,10 @@ export const findSqlJoinTableSources = (
     }
 
     if (token === 'join' || token === 'straight_join') {
+      if (!statementHasQueryKeyword) {
+        index = tokenEnd - 1;
+        continue;
+      }
       inFromClause = true;
       expectTable = true;
       index = tokenEnd - 1;

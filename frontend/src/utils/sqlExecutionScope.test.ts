@@ -137,6 +137,34 @@ describe('sqlExecutionScope', () => {
     expect(intent.defaultOptionId).toBe('statement-0');
   });
 
+  it('does not offer per-table probes for DELETE FROM statements', () => {
+    const sql = [
+      'USE front_schema;',
+      "DELETE FROM sys_role_menu WHERE menu_id IN (SELECT menu_id FROM sys_menu WHERE perms = 'a');",
+      "DELETE FROM sys_menu WHERE perms = 'b';",
+      "DELETE FROM sys_dict_data WHERE dict_type = 'c';",
+      "DELETE FROM sys_dict_type WHERE dict_type = 'd';",
+    ].join('\n');
+
+    const options = buildSqlExecutionChooserOptions(sql, sql.indexOf("'d'"), 'mysql');
+
+    expect(options.filter((option) => option.id.startsWith('table-'))).toEqual([]);
+    expect(options.some((option) => option.sql.startsWith('SELECT * FROM '))).toBe(false);
+  });
+
+  it('still offers per-table probes when the join lives inside INSERT ... SELECT', () => {
+    const sql = 'INSERT INTO audit_log (user_id, order_id) '
+      + 'SELECT u.id, o.id FROM users u JOIN orders o ON u.id = o.user_id';
+
+    const options = buildSqlExecutionChooserOptions(sql, 0, 'mysql');
+
+    expect(
+      options
+        .filter((option) => option.id.startsWith('table-'))
+        .map((option) => option.tableName),
+    ).toEqual(['users', 'orders']);
+  });
+
   it('highlights only the table name for per-table probe options', () => {
     const sql = 'select * from t_channel_oppwa_auth_req JOIN SELECT * from t_channel_nuvei_auth_req';
     const options = buildSqlExecutionChooserOptions(sql, 0, 'mysql');
