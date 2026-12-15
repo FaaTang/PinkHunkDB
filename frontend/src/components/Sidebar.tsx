@@ -583,6 +583,9 @@ const Sidebar: React.FC<{
   const pruneLoadedDatabaseTreesRef = useRef<() => void>(() => {});
   const treeClickGestureRef = useRef<{ key: string; at: number }>({ key: '', at: 0 });
   const treeExpandToggleGuardRef = useRef<{ key: string; at: number }>({ key: '', at: 0 });
+  const pendingTreeScrollKeyRef = useRef('');
+  const pendingTreeScrollAttemptRef = useRef(0);
+  const pendingTreeScrollTimerRef = useRef<number | null>(null);
   const expandedKeysRef = useRef<React.Key[]>([]);
   const treeDragSelectSuppressUntilRef = useRef(0);
   const treeDragSelectionSnapshotRef = useRef<{
@@ -1203,26 +1206,97 @@ const Sidebar: React.FC<{
       setAutoExpandParent(true);
   };
 
-  const scrollSidebarTreeToKey = (key: React.Key) => {
-      const targetKey = String(key ?? '').trim();
+  const isSidebarTreeKeyInViewport = (targetKey: string): boolean => {
+      const root = treeContainerRef.current;
+      if (!root || !targetKey) return false;
+      const selectedNodes = root.querySelectorAll('.ant-tree-treenode-selected');
+      for (const node of Array.from(selectedNodes)) {
+          const keyEl = (node as HTMLElement).querySelector('[data-sidebar-node-key]') as HTMLElement | null;
+          if (String(keyEl?.getAttribute('data-sidebar-node-key') || '').trim() !== targetKey) {
+              continue;
+          }
+          const holder = root.querySelector('.ant-tree-list-holder') as HTMLElement | null;
+          const viewport = holder || root;
+          const viewportRect = viewport.getBoundingClientRect();
+          const nodeRect = (node as HTMLElement).getBoundingClientRect();
+          return nodeRect.bottom > viewportRect.top + 1 && nodeRect.top < viewportRect.bottom - 1;
+      }
+      return false;
+  };
+
+  const flushPendingSidebarTreeScroll = useCallback(() => {
+      if (typeof window === 'undefined') return;
+      if (pendingTreeScrollTimerRef.current !== null) {
+          window.clearTimeout(pendingTreeScrollTimerRef.current);
+          pendingTreeScrollTimerRef.current = null;
+      }
+      const targetKey = pendingTreeScrollKeyRef.current;
       if (!targetKey) return;
-      const runAfterFrame = typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
+
+      const nodeInTree = findTreeNodeByKeyRef.current(visibleTreeDataRef.current, targetKey)
+          || findTreeNodeByKeyRef.current(treeDataRef.current, targetKey);
+      if (!nodeInTree) {
+          if (pendingTreeScrollAttemptRef.current < 40) {
+              pendingTreeScrollAttemptRef.current += 1;
+              pendingTreeScrollTimerRef.current = window.setTimeout(() => {
+                  pendingTreeScrollTimerRef.current = null;
+                  flushPendingSidebarTreeScroll();
+              }, 50);
+          }
+          return;
+      }
+
+      // expand 后的虚拟列表往往要一两帧才有目标 key；强制 align=top，避免 auto 在“尚未挂载”时误判已可见。
+      treeRef.current?.scrollTo?.({ key: targetKey, align: 'top' });
+
+      const runAfterFrame = typeof window.requestAnimationFrame === 'function'
           ? window.requestAnimationFrame.bind(window)
           : (callback: FrameRequestCallback) => window.setTimeout(() => callback(Date.now()), 0);
 
       runAfterFrame(() => {
-          treeRef.current?.scrollTo?.({ key: targetKey, align: 'auto' });
-          runAfterFrame(() => {
-              const selectedNodes = treeContainerRef.current?.querySelectorAll('.ant-tree-treenode-selected');
-              if (!selectedNodes || selectedNodes.length === 0) return;
+          if (pendingTreeScrollKeyRef.current !== targetKey) return;
+          if (isSidebarTreeKeyInViewport(targetKey)) {
+              pendingTreeScrollKeyRef.current = '';
+              pendingTreeScrollAttemptRef.current = 0;
+              return;
+          }
+          const selectedNodes = treeContainerRef.current?.querySelectorAll('.ant-tree-treenode-selected');
+          if (selectedNodes) {
               for (const node of Array.from(selectedNodes)) {
                   const keyEl = (node as HTMLElement).querySelector('[data-sidebar-node-key]') as HTMLElement | null;
                   if (String(keyEl?.getAttribute('data-sidebar-node-key') || '').trim() !== targetKey) {
                       continue;
                   }
-                  (node as HTMLElement).scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+                  (node as HTMLElement).scrollIntoView?.({ block: 'center', inline: 'nearest' });
                   break;
               }
+          }
+          if (isSidebarTreeKeyInViewport(targetKey)) {
+              pendingTreeScrollKeyRef.current = '';
+              pendingTreeScrollAttemptRef.current = 0;
+              return;
+          }
+          if (pendingTreeScrollAttemptRef.current < 40) {
+              pendingTreeScrollAttemptRef.current += 1;
+              pendingTreeScrollTimerRef.current = window.setTimeout(() => {
+                  pendingTreeScrollTimerRef.current = null;
+                  flushPendingSidebarTreeScroll();
+              }, 50);
+          }
+      });
+  }, []);
+
+  const scrollSidebarTreeToKey = (key: React.Key) => {
+      const targetKey = String(key ?? '').trim();
+      if (!targetKey) return;
+      pendingTreeScrollKeyRef.current = targetKey;
+      pendingTreeScrollAttemptRef.current = 0;
+      const runAfterFrame = typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
+          ? window.requestAnimationFrame.bind(window)
+          : (callback: FrameRequestCallback) => window.setTimeout(() => callback(Date.now()), 0);
+      runAfterFrame(() => {
+          runAfterFrame(() => {
+              flushPendingSidebarTreeScroll();
           });
       });
   };
@@ -1488,6 +1562,21 @@ const Sidebar: React.FC<{
               dbName: request.dbName,
               ...(String(request.tableName || '').trim() ? { tableName: String(request.tableName).trim() } : {}),
           });
+          // 选中已正确时仍强制滚入视口（虚拟树常见“已选中但滚飞了”）。
+          const matchedPath = findSidebarNodePathForLocate(
+              treeDataRef.current as SidebarLocateTreeNodeLike[],
+              target,
+          );
+          const matchedKey = matchedPath?.[matchedPath.length - 1]
+              || String(selectedKeysRef.current[0] || '').trim();
+          if (matchedPath && matchedPath.length > 1) {
+              mergeExpandedTreeKeys(matchedPath.slice(0, -1));
+          }
+          if (matchedKey) {
+              setSelectedKeys([matchedKey]);
+              selectedKeysRef.current = [matchedKey];
+              scrollSidebarTreeToKey(matchedKey);
+          }
           return true;
       }
 
@@ -1867,9 +1956,13 @@ const Sidebar: React.FC<{
       else if (type === 'redis-db') setActiveContext({ connectionId: dataRef.id, dbName: `db${dataRef.redisDB}` });
 
       if (node.type === 'table') {
-          const { tableName, dbName, id } = node.dataRef;
+          const { tableName, dbName, id, schemaName } = node.dataRef;
           // 记录表访问
           recordTableAccess(id, dbName, tableName);
+          setSelectedKeys([node.key]);
+          selectedKeysRef.current = [node.key];
+          selectedNodesRef.current = [node];
+          scrollSidebarTreeToKey(node.key);
           addTab({
               id: node.key,
               title: tableName,
@@ -1877,11 +1970,17 @@ const Sidebar: React.FC<{
               connectionId: id,
               dbName,
               tableName,
+              schemaName: String(schemaName || '').trim() || undefined,
+              sidebarLocateKey: String(node.key || ''),
               objectType: 'table',
           });
           return;
       } else if (node.type === 'view' || node.type === 'materialized-view') {
           const { viewName, dbName, id, schemaName } = node.dataRef;
+          setSelectedKeys([node.key]);
+          selectedKeysRef.current = [node.key];
+          selectedNodesRef.current = [node];
+          scrollSidebarTreeToKey(node.key);
           addTab({
               id: node.key,
               title: viewName,
@@ -3020,6 +3119,14 @@ const Sidebar: React.FC<{
   useEffect(() => {
       visibleTreeDataRef.current = v2VisibleTreeData;
   }, [displayTreeData, v2VisibleTreeData]);
+
+  // expand / 过滤后的可见树更新后，继续 consummate 未完成的定位滚动。
+  useEffect(() => {
+      if (!pendingTreeScrollKeyRef.current) {
+          return;
+      }
+      flushPendingSidebarTreeScroll();
+  }, [expandedKeys, flushPendingSidebarTreeScroll, v2VisibleTreeData]);
 
   const getSidebarTreeSelectedCount = useCallback((): number => (
       Math.max(selectedKeysRef.current.length, selectedNodesRef.current.length)

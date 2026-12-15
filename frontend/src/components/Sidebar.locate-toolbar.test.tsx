@@ -2767,6 +2767,16 @@ describe('Sidebar locate toolbar', () => {
     expect(source).toContain("t('sidebar.message.locate_object_loading', {");
   });
 
+  it('retries sidebar locate scrolling until the virtual tree mounts the target key', () => {
+    const source = readSidebarSource();
+
+    expect(source).toContain('pendingTreeScrollKeyRef');
+    expect(source).toContain('flushPendingSidebarTreeScroll');
+    expect(source).toContain("scrollTo?.({ key: targetKey, align: 'top' })");
+    expect(source).toContain('isSidebarTreeKeyInViewport');
+    expect(source).toContain('选中已正确时仍强制滚入视口');
+  });
+
   it('resolves sidebar export workbench connection ids from live tree nodes instead of only reading dataRef.connectionId', () => {
     const source = readSidebarSource();
 
