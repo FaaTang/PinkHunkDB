@@ -3804,12 +3804,8 @@ const QueryEditor: React.FC<{ tab: TabData; isActive?: boolean }> = ({ tab, isAc
             if (didExecuteAppendedSql || didExecuteWholeEditor) {
                 lastExecutedEditorQueryRef.current = currentQuery;
             }
-            if (statements.length > 1) {
-                message.success(translate('query_editor.message.execution_multi_success', {
-                    statements: statements.length,
-                    results: nextResultSets.length,
-                }));
-            } else if (nextResultSets.length === 0) {
+            // 成功只轻提示；明细已在结果区 / SQL 日志里。
+            if (statements.length > 1 || nextResultSets.length === 0) {
                 message.success(translate('query_editor.message.execution_success'));
             }
             clearTabResultsClearedFlag(tab.id);
@@ -4188,19 +4184,11 @@ const QueryEditor: React.FC<{ tab: TabData; isActive?: boolean }> = ({ tab, isAc
                 lastExecutedEditorQueryRef.current = currentQuery;
             }
 
+            // 警告保留全量；成功不再叠后端 info / 复杂结果集文案，只轻提示。
             executablePlans.forEach((plan) => {
                 if (plan.warning) message.warning(plan.warning);
             });
-
-            // 后端附带的提示信息（如数据源不支持原生多语句执行的回退提示）
-            if (res.message) {
-                message.info(res.message);
-            }
-            if (resultSetDataArray.length > 1) {
-                message.success(translate('query_editor.message.execution_result_sets_success', {
-                    results: Math.max(nextResultSets.length, 1),
-                }));
-            } else if (nextResultSets.length === 0) {
+            if (resultSetDataArray.length > 1 || nextResultSets.length === 0) {
                 message.success(translate('query_editor.message.execution_success'));
             }
             clearTabResultsClearedFlag(tab.id);

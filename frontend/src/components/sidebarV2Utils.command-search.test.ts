@@ -66,6 +66,65 @@ describe('sidebarV2 command search performance helpers', () => {
     );
   });
 
+  it('matches database.object and schema.object qualified keywords', () => {
+    const items: V2CommandSearchItem[] = [
+      {
+        key: 'node-mysql-table',
+        kind: 'node',
+        title: 't_channel_act_pay_req',
+        meta: '开发240 · va_schema',
+        icon: null,
+        node: {
+          type: 'table',
+          key: 'table-mysql',
+          title: 't_channel_act_pay_req',
+          dataRef: {
+            tableName: 't_channel_act_pay_req',
+            dbName: 'va_schema',
+          },
+        },
+      },
+      {
+        key: 'node-pg-table',
+        kind: 'node',
+        title: 'orders',
+        meta: 'pg · app_db',
+        icon: null,
+        node: {
+          type: 'table',
+          key: 'table-pg',
+          title: 'orders',
+          dataRef: {
+            tableName: 'orders',
+            dbName: 'app_db',
+            schemaName: 'sales',
+          },
+        },
+      },
+    ];
+
+    expect(
+      filterV2CommandSearchTreeItems(
+        items,
+        parseV2CommandSearchQuery('va_schema.t_channel_act_pay_req'),
+      ).map((item) => item.key),
+    ).toEqual(['node-mysql-table']);
+
+    expect(
+      filterV2CommandSearchTreeItems(
+        items,
+        parseV2CommandSearchQuery('@sales.orders'),
+      ).map((item) => item.key),
+    ).toEqual(['node-pg-table']);
+
+    expect(
+      filterV2CommandSearchTreeItems(
+        items,
+        parseV2CommandSearchQuery('app_db.orders'),
+      ).map((item) => item.key),
+    ).toEqual(['node-pg-table']);
+  });
+
   it('prunes only cold collapsed database trees when too many object trees stay loaded', () => {
     expect(resolveSidebarDatabaseTreePruneKeys({
       treeData: [

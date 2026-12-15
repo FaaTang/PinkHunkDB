@@ -593,6 +593,42 @@ const isV2CommandSearchObjectNode = (node: SidebarTreeNode): boolean => {
 export const V2_COMMAND_SEARCH_INITIAL_TREE_LIMIT = 24;
 export const V2_COMMAND_SEARCH_MAX_TREE_RESULTS = 120;
 
+/**
+ * 收集命令搜索可命中的库/模式限定名，支持 `库名.对象` 与 `模式.对象` 输入。
+ */
+const collectV2CommandSearchQualifiedNames = (
+  node: Pick<SidebarTreeNode, 'title' | 'dataRef'>,
+): string[] => {
+  const dataRef = node.dataRef || {};
+  const rawObjectName = String(
+    dataRef.tableName
+      || dataRef.viewName
+      || dataRef.sequenceName
+      || dataRef.packageName
+      || dataRef.eventName
+      || dataRef.routineName
+      || dataRef.triggerName
+      || node.title
+      || '',
+  ).trim();
+  if (!rawObjectName) return [];
+
+  const bareObjectName = rawObjectName.includes('.')
+    ? rawObjectName.slice(rawObjectName.lastIndexOf('.') + 1).trim()
+    : rawObjectName;
+  const schemaName = String(dataRef.schemaName || '').trim();
+  const dbName = String(dataRef.dbName || '').trim();
+  const names = new Set<string>();
+
+  const copyQualifiedName = resolveSidebarTableNameForCopy(node);
+  if (copyQualifiedName) names.add(copyQualifiedName);
+  if (rawObjectName.includes('.')) names.add(rawObjectName);
+  if (schemaName && bareObjectName) names.add(`${schemaName}.${bareObjectName}`);
+  if (dbName && bareObjectName) names.add(`${dbName}.${bareObjectName}`);
+
+  return Array.from(names);
+};
+
 export const buildV2CommandSearchTreeIndex = (
   items: V2CommandSearchItem[],
 ): V2CommandSearchTreeIndexEntry[] => {
@@ -605,6 +641,8 @@ export const buildV2CommandSearchTreeIndex = (
     const normalizedPrimaryObjectText = String(
       dataRef.tableName || dataRef.viewName || dataRef.sequenceName || dataRef.packageName || item.title || '',
     ).toLowerCase();
+    const qualifiedNames = collectV2CommandSearchQualifiedNames(item.node);
+    const normalizedQualifiedText = qualifiedNames.join(' ').toLowerCase();
 
     return [{
       item,
@@ -615,11 +653,13 @@ export const buildV2CommandSearchTreeIndex = (
         dataRef.viewName,
         dataRef.sequenceName,
         dataRef.packageName,
+        dataRef.schemaName,
         dataRef.dbName,
         dataRef.name,
         dataRef.config?.host,
+        ...qualifiedNames,
       ].filter(Boolean).join(' ').toLowerCase(),
-      normalizedObjectText: `${normalizedPrimaryObjectText} ${normalizedTitle}`.trim(),
+      normalizedObjectText: `${normalizedPrimaryObjectText} ${normalizedTitle} ${normalizedQualifiedText}`.trim(),
       objectNode: isV2CommandSearchObjectNode(item.node),
     }];
   });

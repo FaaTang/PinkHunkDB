@@ -1074,16 +1074,22 @@ describe("i18n catalog", () => {
         expect(catalogs[language][key]).toBeTruthy();
       }
 
-      expect(getPlaceholders(catalogs[language]["query_editor.message.execution_multi_success"])).toEqual(["results", "statements"]);
-      expect(getPlaceholders(catalogs[language]["query_editor.message.execution_result_sets_success"])).toEqual(["results"]);
+      // 成功 toast 统一为简短 OK；多语句/多结果集旧文案保留 key 兼容，不再带占位符。
+      expect(catalogs[language]["query_editor.message.execution_success"]).toBe("OK");
+      expect(catalogs[language]["query_editor.message.execution_multi_success"]).toBe("OK");
+      expect(catalogs[language]["query_editor.message.execution_result_sets_success"]).toBe("OK");
       expect(getPlaceholders(catalogs[language]["query_editor.message.execution_failed_with_error"])).toEqual(["error"]);
     }
 
-    for (const key of executionToastKeys) {
-      expect(handleRunSource).toContain(key);
-    }
+    expect(handleRunSource).toContain("query_editor.message.execution_success");
+    expect(handleRunSource).toContain("query_editor.message.execution_failed_with_error");
+    expect(handleRunSource).not.toContain("query_editor.message.execution_multi_success");
+    expect(handleRunSource).not.toContain("query_editor.message.execution_result_sets_success");
 
-    assertSourceDoesNotInlineCatalogValues(handleRunSource, executionToastKeys);
+    // "OK" 过短，易与注释/标识符碰撞；成功文案仅校验 catalog，错误文案做字面量防泄漏。
+    assertSourceDoesNotInlineCatalogValues(handleRunSource, [
+      "query_editor.message.execution_failed_with_error",
+    ]);
   });
 
   it("keeps QueryEditor multi-statement failure prefixes in catalogs instead of source literals", () => {
