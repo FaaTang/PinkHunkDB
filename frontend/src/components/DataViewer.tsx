@@ -17,6 +17,7 @@ import {
   validateQuickWhereCondition,
 } from '../utils/dataGridWhereFilter';
 import { RELEASE_TAB_QUERY_RESULTS_EVENT } from '../utils/queryTabResults';
+import { registerViewerFilterSnapshotClearers } from '../utils/tabMemoryRelease';
 import {
   DUCKDB_ROWID_LOCATOR_COLUMN,
   ORACLE_ROWID_LOCATOR_COLUMN,
@@ -303,6 +304,24 @@ const trimViewerFilterSnapshots = () => {
   }
 };
 
+const clearViewerFilterSnapshotsForTabs = (tabIds: string[]) => {
+  tabIds.forEach((tabId) => {
+    const normalizedTabId = String(tabId || '').trim();
+    if (normalizedTabId) {
+      viewerFilterSnapshotsByTab.delete(normalizedTabId);
+    }
+  });
+};
+
+const clearAllViewerFilterSnapshots = () => {
+  viewerFilterSnapshotsByTab.clear();
+};
+
+registerViewerFilterSnapshotClearers({
+  clearForTabs: clearViewerFilterSnapshotsForTabs,
+  clearAll: clearAllViewerFilterSnapshots,
+});
+
 const setViewerFilterSnapshot = (
   tabId: string,
   snapshot: ViewerFilterSnapshot,
@@ -453,6 +472,12 @@ const DataViewer: React.FC<{ tab: TabData; isActive?: boolean }> = React.memo(({
       }
       const pendingScrollSnapshot = pendingScrollSnapshotPersistRef.current;
       pendingScrollSnapshotPersistRef.current = null;
+      // destroyOnHidden 卸载时保留快照以便切回恢复；真正关 Tab 后从 store 消失则删掉。
+      const tabStillOpen = useStore.getState().tabs.some((item) => item.id === tab.id);
+      if (!tabStillOpen) {
+        clearViewerFilterSnapshotsForTabs([tab.id]);
+        return;
+      }
       persistViewerSnapshot(tab.id, pendingScrollSnapshot ? {
         scrollTop: pendingScrollSnapshot.top,
         scrollLeft: pendingScrollSnapshot.left,

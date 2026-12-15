@@ -96,18 +96,22 @@ export const useSidebarCommandSearchRunner = ({
       return;
     }
     if (node.type === 'table' || node.type === 'view' || node.type === 'materialized-view') {
-      void locateObjectInSidebar({
+      const locateDetail = {
         tabId: String(node.key || ''),
         connectionId: dataRef.id,
         dbName: dataRef.dbName,
         tableName: dataRef.tableName || dataRef.viewName,
         schemaName: dataRef.schemaName,
         objectGroup: node.type === 'table' ? 'tables' : (node.type === 'materialized-view' ? 'materializedViews' : 'views'),
-      });
-      const queryTab = buildNewQueryTabFromSidebarNode(node, t);
-      if (queryTab) {
-        addTab(queryTab);
-      }
+      };
+      // 先定位资源树再开 Tab，避免 addTab 触发的 silent sync 与定位竞态导致树不同步。
+      void (async () => {
+        await locateObjectInSidebar(locateDetail);
+        const queryTab = buildNewQueryTabFromSidebarNode(node, t);
+        if (queryTab) {
+          addTab(queryTab);
+        }
+      })();
       return;
     }
     if (node.type === 'db-trigger' || node.type === 'db-event' || node.type === 'routine' || node.type === 'sequence' || node.type === 'package') {

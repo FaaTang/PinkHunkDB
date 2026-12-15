@@ -46,6 +46,8 @@ export const buildNewQueryTabFromSidebarNode = (
       node.dataRef.tableName || node.dataRef.viewName || '',
     ).trim();
     const dbName = String(node.dataRef.dbName || '').trim();
+    const schemaName = String(node.dataRef.schemaName || '').trim();
+    const sidebarLocateKey = String(node.key || '').trim();
     if (!tableName || !dbName) {
       return null;
     }
@@ -59,7 +61,13 @@ export const buildNewQueryTabFromSidebarNode = (
       type: 'query',
       connectionId,
       dbName,
+      tableName,
+      schemaName: schemaName || undefined,
+      sidebarLocateKey: sidebarLocateKey || undefined,
       query: queryTemplate,
+      objectType: node.type === 'table'
+        ? 'table'
+        : (node.type === 'materialized-view' ? 'materialized-view' : 'view'),
     };
   }
   return null;

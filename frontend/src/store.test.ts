@@ -1200,6 +1200,7 @@ describe('store appearance persistence', () => {
     expect(useStore.getState().activeContext).toEqual({
       connectionId: 'conn-1',
       dbName: 'sys',
+      tableName: 'users',
     });
 
     useStore.getState().addTab({
@@ -1220,6 +1221,7 @@ describe('store appearance persistence', () => {
     expect(useStore.getState().activeContext).toEqual({
       connectionId: 'conn-1',
       dbName: 'sys',
+      tableName: 'users',
     });
   });
 

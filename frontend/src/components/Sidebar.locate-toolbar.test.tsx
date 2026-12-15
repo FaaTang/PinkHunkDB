@@ -789,6 +789,7 @@ describe('Sidebar locate toolbar', () => {
     );
 
     expect(commandSearchRunSource).toContain("tabId: String(node.key || '')");
+    expect(commandSearchRunSource).toContain('await locateObjectInSidebar(locateDetail)');
     expect(commandSearchRunSource).toContain('buildNewQueryTabFromSidebarNode');
     expect(commandSearchRunSource).toContain('addTab(queryTab)');
     expect(commandSearchRunSource).not.toContain('onDoubleClick(null, node)');

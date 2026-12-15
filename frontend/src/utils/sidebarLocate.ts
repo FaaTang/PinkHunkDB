@@ -206,11 +206,15 @@ export const normalizeSidebarLocateObjectRequestFromTab = (
     const tableName = resolveQueryTabLocateTableName(tab, options.dbType);
     if (tableName) {
       return normalizeSidebarLocateObjectRequest({
-        tabId: tab.id,
+        tabId: tab.sidebarLocateKey || tab.id,
         connectionId,
         dbName,
         tableName,
         schemaName: tab.schemaName,
+        objectType: tab.objectType,
+        objectGroup: tab.objectType === 'view'
+          ? 'views'
+          : (tab.objectType === 'materialized-view' ? 'materializedViews' : undefined),
       });
     }
     return {

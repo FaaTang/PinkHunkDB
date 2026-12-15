@@ -101,6 +101,7 @@ import {
   type MemorySettings,
 } from "./utils/memoryPolicy";
 import { dispatchReleaseTabQueryResults } from "./utils/queryTabResults";
+import { releaseClosedTabMemory } from "./utils/tabMemoryRelease";
 
 export interface AppearanceSettings extends DataGridDisplaySettings {
   enabled: boolean;
@@ -2359,7 +2360,7 @@ export const buildSidebarTablePinKey = (
 };
 export const useStore = create<AppState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       connections: [],
       connectionTags: [],
       sidebarRootOrder: [],
@@ -2915,148 +2916,192 @@ export const useStore = create<AppState>()(
           return changed ? { tabs: nextTabs } : state;
         }),
 
-      closeTab: (id) =>
-        set((state) => {
-          const newTabs = state.tabs.filter((t) => t.id !== id);
-          let newActiveId = state.activeTabId;
-          let fallbackContext = state.activeContext;
-          if (state.activeTabId === id) {
-            newActiveId =
-              newTabs.length > 0 ? newTabs[newTabs.length - 1].id : null;
-            // 关闭当前标签时，不要把旧表名带到下一个查询标签的上下文/侧栏路径上
-            if (fallbackContext?.tableName) {
-              fallbackContext = {
-                connectionId: fallbackContext.connectionId,
-                dbName: fallbackContext.dbName,
-              };
-            }
+      closeTab: (id) => {
+        const state = get();
+        const closedId = String(id || "").trim();
+        if (!closedId) {
+          return;
+        }
+        const newTabs = state.tabs.filter((t) => t.id !== closedId);
+        releaseClosedTabMemory({
+          closedTabIds: [closedId],
+          remainingTabs: newTabs,
+        });
+        let newActiveId = state.activeTabId;
+        let fallbackContext = state.activeContext;
+        if (state.activeTabId === closedId) {
+          newActiveId =
+            newTabs.length > 0 ? newTabs[newTabs.length - 1].id : null;
+          // 关闭当前标签时，不要把旧表名带到下一个查询标签的上下文/侧栏路径上
+          if (fallbackContext?.tableName) {
+            fallbackContext = {
+              connectionId: fallbackContext.connectionId,
+              dbName: fallbackContext.dbName,
+            };
           }
-          return {
-            tabs: newTabs,
-            activeTabId: newActiveId,
-            activeContext: resolveActiveContextForTabId(
-              newTabs,
-              newActiveId,
-              fallbackContext,
-            ),
-          };
-        }),
+        }
+        set({
+          tabs: newTabs,
+          activeTabId: newActiveId,
+          activeContext: resolveActiveContextForTabId(
+            newTabs,
+            newActiveId,
+            fallbackContext,
+          ),
+        });
+      },
 
-      closeOtherTabs: (id) =>
-        set((state) => {
-          const keep = state.tabs.find((t) => t.id === id);
-          if (!keep) return state;
-          return {
-            tabs: [keep],
-            activeTabId: id,
-            activeContext: resolveActiveContextFromTab(keep),
-          };
-        }),
+      closeOtherTabs: (id) => {
+        const state = get();
+        const keep = state.tabs.find((t) => t.id === id);
+        if (!keep) return;
+        const closedTabIds = state.tabs
+          .filter((t) => t.id !== id)
+          .map((t) => t.id);
+        releaseClosedTabMemory({
+          closedTabIds,
+          remainingTabs: [keep],
+        });
+        set({
+          tabs: [keep],
+          activeTabId: id,
+          activeContext: resolveActiveContextFromTab(keep),
+        });
+      },
 
-      closeTabsToLeft: (id) =>
-        set((state) => {
-          const index = state.tabs.findIndex((t) => t.id === id);
-          if (index === -1) return state;
-          const newTabs = state.tabs.slice(index);
-          const activeStillExists = state.activeTabId
-            ? newTabs.some((t) => t.id === state.activeTabId)
-            : false;
-          return {
-            tabs: newTabs,
-            activeTabId: activeStillExists ? state.activeTabId : id,
-            activeContext: resolveActiveContextForTabId(
-              newTabs,
-              activeStillExists ? state.activeTabId : id,
-              state.activeContext,
-            ),
-          };
-        }),
+      closeTabsToLeft: (id) => {
+        const state = get();
+        const index = state.tabs.findIndex((t) => t.id === id);
+        if (index === -1) return;
+        const closedTabIds = state.tabs.slice(0, index).map((t) => t.id);
+        const newTabs = state.tabs.slice(index);
+        releaseClosedTabMemory({
+          closedTabIds,
+          remainingTabs: newTabs,
+        });
+        const activeStillExists = state.activeTabId
+          ? newTabs.some((t) => t.id === state.activeTabId)
+          : false;
+        set({
+          tabs: newTabs,
+          activeTabId: activeStillExists ? state.activeTabId : id,
+          activeContext: resolveActiveContextForTabId(
+            newTabs,
+            activeStillExists ? state.activeTabId : id,
+            state.activeContext,
+          ),
+        });
+      },
 
-      closeTabsToRight: (id) =>
-        set((state) => {
-          const index = state.tabs.findIndex((t) => t.id === id);
-          if (index === -1) return state;
-          const newTabs = state.tabs.slice(0, index + 1);
-          const activeStillExists = state.activeTabId
-            ? newTabs.some((t) => t.id === state.activeTabId)
-            : false;
-          return {
-            tabs: newTabs,
-            activeTabId: activeStillExists ? state.activeTabId : id,
-            activeContext: resolveActiveContextForTabId(
-              newTabs,
-              activeStillExists ? state.activeTabId : id,
-              state.activeContext,
-            ),
-          };
-        }),
+      closeTabsToRight: (id) => {
+        const state = get();
+        const index = state.tabs.findIndex((t) => t.id === id);
+        if (index === -1) return;
+        const closedTabIds = state.tabs.slice(index + 1).map((t) => t.id);
+        const newTabs = state.tabs.slice(0, index + 1);
+        releaseClosedTabMemory({
+          closedTabIds,
+          remainingTabs: newTabs,
+        });
+        const activeStillExists = state.activeTabId
+          ? newTabs.some((t) => t.id === state.activeTabId)
+          : false;
+        set({
+          tabs: newTabs,
+          activeTabId: activeStillExists ? state.activeTabId : id,
+          activeContext: resolveActiveContextForTabId(
+            newTabs,
+            activeStillExists ? state.activeTabId : id,
+            state.activeContext,
+          ),
+        });
+      },
 
-      closeTabsByConnection: (connectionId) =>
-        set((state) => {
-          const targetConnectionId = String(connectionId || "").trim();
-          if (!targetConnectionId) return state;
-          const newTabs = state.tabs.filter(
-            (t) => String(t.connectionId || "").trim() !== targetConnectionId,
-          );
-          const activeStillExists = state.activeTabId
-            ? newTabs.some((t) => t.id === state.activeTabId)
-            : false;
-          const nextActiveTabId = activeStillExists
-            ? state.activeTabId
-            : newTabs.length > 0
-              ? newTabs[newTabs.length - 1].id
-              : null;
-          const nextFallbackContext =
-            state.activeContext?.connectionId === targetConnectionId
-              ? null
-              : state.activeContext;
-          return {
-            tabs: newTabs,
-            activeTabId: nextActiveTabId,
-            activeContext: resolveActiveContextForTabId(
-              newTabs,
-              nextActiveTabId,
-              nextFallbackContext,
-            ),
-          };
-        }),
-
-      closeTabsByDatabase: (connectionId, dbName) =>
-        set((state) => {
-          const targetConnectionId = String(connectionId || "").trim();
-          const targetDbName = String(dbName || "").trim();
-          if (!targetConnectionId || !targetDbName) return state;
-          const newTabs = state.tabs.filter((tab) => {
-            const sameConnection =
-              String(tab.connectionId || "").trim() === targetConnectionId;
-            const sameDb = String(tab.dbName || "").trim() === targetDbName;
-            return !(sameConnection && sameDb);
-          });
-          const activeStillExists = state.activeTabId
-            ? newTabs.some((t) => t.id === state.activeTabId)
-            : false;
-          const nextActiveTabId = activeStillExists
-            ? state.activeTabId
-            : newTabs.length > 0
-              ? newTabs[newTabs.length - 1].id
-              : null;
-          const sameActiveContext =
-            state.activeContext &&
-            state.activeContext.connectionId === targetConnectionId &&
-            state.activeContext.dbName === targetDbName;
-          const nextFallbackContext = sameActiveContext
+      closeTabsByConnection: (connectionId) => {
+        const state = get();
+        const targetConnectionId = String(connectionId || "").trim();
+        if (!targetConnectionId) return;
+        const closedTabIds = state.tabs
+          .filter(
+            (t) => String(t.connectionId || "").trim() === targetConnectionId,
+          )
+          .map((t) => t.id);
+        const newTabs = state.tabs.filter(
+          (t) => String(t.connectionId || "").trim() !== targetConnectionId,
+        );
+        releaseClosedTabMemory({
+          closedTabIds,
+          remainingTabs: newTabs,
+        });
+        const activeStillExists = state.activeTabId
+          ? newTabs.some((t) => t.id === state.activeTabId)
+          : false;
+        const nextActiveTabId = activeStillExists
+          ? state.activeTabId
+          : newTabs.length > 0
+            ? newTabs[newTabs.length - 1].id
+            : null;
+        const nextFallbackContext =
+          state.activeContext?.connectionId === targetConnectionId
             ? null
             : state.activeContext;
-          return {
-            tabs: newTabs,
-            activeTabId: nextActiveTabId,
-            activeContext: resolveActiveContextForTabId(
-              newTabs,
-              nextActiveTabId,
-              nextFallbackContext,
-            ),
-          };
-        }),
+        set({
+          tabs: newTabs,
+          activeTabId: nextActiveTabId,
+          activeContext: resolveActiveContextForTabId(
+            newTabs,
+            nextActiveTabId,
+            nextFallbackContext,
+          ),
+        });
+      },
+
+      closeTabsByDatabase: (connectionId, dbName) => {
+        const state = get();
+        const targetConnectionId = String(connectionId || "").trim();
+        const targetDbName = String(dbName || "").trim();
+        if (!targetConnectionId || !targetDbName) return;
+        const closedTabs = state.tabs.filter((tab) => {
+          const sameConnection =
+            String(tab.connectionId || "").trim() === targetConnectionId;
+          const sameDb = String(tab.dbName || "").trim() === targetDbName;
+          return sameConnection && sameDb;
+        });
+        const newTabs = state.tabs.filter((tab) => {
+          const sameConnection =
+            String(tab.connectionId || "").trim() === targetConnectionId;
+          const sameDb = String(tab.dbName || "").trim() === targetDbName;
+          return !(sameConnection && sameDb);
+        });
+        releaseClosedTabMemory({
+          closedTabIds: closedTabs.map((tab) => tab.id),
+          remainingTabs: newTabs,
+        });
+        const activeStillExists = state.activeTabId
+          ? newTabs.some((t) => t.id === state.activeTabId)
+          : false;
+        const nextActiveTabId = activeStillExists
+          ? state.activeTabId
+          : newTabs.length > 0
+            ? newTabs[newTabs.length - 1].id
+            : null;
+        const sameActiveContext =
+          state.activeContext &&
+          state.activeContext.connectionId === targetConnectionId &&
+          state.activeContext.dbName === targetDbName;
+        const nextFallbackContext = sameActiveContext
+          ? null
+          : state.activeContext;
+        set({
+          tabs: newTabs,
+          activeTabId: nextActiveTabId,
+          activeContext: resolveActiveContextForTabId(
+            newTabs,
+            nextActiveTabId,
+            nextFallbackContext,
+          ),
+        });
+      },
 
       moveTab: (sourceId, targetId) =>
         set((state) => {
@@ -3076,7 +3121,15 @@ export const useStore = create<AppState>()(
           return { tabs: nextTabs };
         }),
 
-      closeAllTabs: () => set(() => ({ tabs: [], activeTabId: null, activeContext: null })),
+      closeAllTabs: () => {
+        const state = get();
+        releaseClosedTabMemory({
+          closedTabIds: state.tabs.map((tab) => tab.id),
+          remainingTabs: [],
+          releaseAll: true,
+        });
+        set({ tabs: [], activeTabId: null, activeContext: null });
+      },
 
       releaseTabQueryResults: (tabId) => {
         const safeTabId = toTrimmedString(tabId);

@@ -45,6 +45,7 @@ import {
 } from '../utils/rowLocator';
 import { FLUSH_QUERY_TAB_DRAFTS_EVENT, getQueryTabDraft, hasQueryTabDraft, setQueryTabDraft, setSQLFileTabDraft } from '../utils/sqlFileTabDrafts';
 import { RELEASE_TAB_QUERY_RESULTS_EVENT } from '../utils/queryTabResults';
+import { registerQueryEditorSharedMetadataReset } from '../utils/tabMemoryRelease';
 import {
     getColumnDefinitionComment,
     getColumnDefinitionKey,
@@ -194,6 +195,7 @@ const resetSharedQueryEditorMetadata = () => {
     clearRecord(sharedLazyTablesCache);
     clearRecord(sharedLazyTablesInFlight);
 };
+registerQueryEditorSharedMetadataReset(resetSharedQueryEditorMetadata);
 
 
 const QueryEditor: React.FC<{ tab: TabData; isActive?: boolean }> = ({ tab, isActive = true }) => {
