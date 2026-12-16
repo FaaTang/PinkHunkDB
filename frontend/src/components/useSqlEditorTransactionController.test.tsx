@@ -91,7 +91,7 @@ describe('useSqlEditorTransactionController', () => {
     expect(backendApp.DBCommitTransaction).toHaveBeenCalledTimes(1);
     expect(backendApp.DBCommitTransaction).toHaveBeenCalledWith('tx-1');
     expect(backendApp.DBRollbackTransaction).not.toHaveBeenCalled();
-    expect(messageApi.success).toHaveBeenCalledWith('事务已提交');
+    expect(messageApi.success).not.toHaveBeenCalled();
   });
 
   it('does not rollback a transaction while its auto commit is in flight', async () => {
@@ -122,29 +122,30 @@ describe('useSqlEditorTransactionController', () => {
       await finishPromise;
     });
 
-    expect(messageApi.success).toHaveBeenCalledWith('自动提交成功');
+    expect(messageApi.success).not.toHaveBeenCalled();
   });
 
-  it('uses the active language for transaction success messages', async () => {
+  it('stays silent on successful commit or rollback and only toasts failures', async () => {
     renderController({ translate });
 
     await act(async () => {
       controller?.activatePendingSqlTransaction(createPendingTransaction());
       await controller?.finishPendingSqlTransaction('commit', 'manual');
     });
-    expect(messageApi.success).toHaveBeenLastCalledWith('Transaction committed');
+    expect(messageApi.success).not.toHaveBeenCalled();
 
     await act(async () => {
       controller?.activatePendingSqlTransaction(createPendingTransaction({ id: 'tx-2' }));
       await controller?.finishPendingSqlTransaction('rollback', 'manual');
     });
-    expect(messageApi.success).toHaveBeenLastCalledWith('Transaction rolled back');
+    expect(messageApi.success).not.toHaveBeenCalled();
 
     await act(async () => {
       controller?.activatePendingSqlTransaction(createPendingTransaction({ id: 'tx-3' }));
       await controller?.finishPendingSqlTransaction('commit', 'auto');
     });
-    expect(messageApi.success).toHaveBeenLastCalledWith('Auto commit succeeded');
+    expect(messageApi.success).not.toHaveBeenCalled();
+    expect(messageApi.error).not.toHaveBeenCalled();
   });
 
   it('uses the active language for transaction failure wrappers and keeps raw error details', async () => {

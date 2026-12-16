@@ -1074,19 +1074,15 @@ describe("i18n catalog", () => {
         expect(catalogs[language][key]).toBeTruthy();
       }
 
-      // 成功 toast 统一为简短 OK；多语句/多结果集旧文案保留 key 兼容，不再带占位符。
-      expect(catalogs[language]["query_editor.message.execution_success"]).toBe("OK");
-      expect(catalogs[language]["query_editor.message.execution_multi_success"]).toBe("OK");
-      expect(catalogs[language]["query_editor.message.execution_result_sets_success"]).toBe("OK");
       expect(getPlaceholders(catalogs[language]["query_editor.message.execution_failed_with_error"])).toEqual(["error"]);
     }
 
-    expect(handleRunSource).toContain("query_editor.message.execution_success");
+    // 成功静默：handleRun 不再弹 success；仅保留错误 toast key。
     expect(handleRunSource).toContain("query_editor.message.execution_failed_with_error");
+    expect(handleRunSource).not.toContain("query_editor.message.execution_success");
     expect(handleRunSource).not.toContain("query_editor.message.execution_multi_success");
     expect(handleRunSource).not.toContain("query_editor.message.execution_result_sets_success");
 
-    // "OK" 过短，易与注释/标识符碰撞；成功文案仅校验 catalog，错误文案做字面量防泄漏。
     assertSourceDoesNotInlineCatalogValues(handleRunSource, [
       "query_editor.message.execution_failed_with_error",
     ]);

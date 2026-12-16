@@ -3804,10 +3804,7 @@ const QueryEditor: React.FC<{ tab: TabData; isActive?: boolean }> = ({ tab, isAc
             if (didExecuteAppendedSql || didExecuteWholeEditor) {
                 lastExecutedEditorQueryRef.current = currentQuery;
             }
-            // 成功只轻提示；明细已在结果区 / SQL 日志里。
-            if (statements.length > 1 || nextResultSets.length === 0) {
-                message.success(translate('query_editor.message.execution_success'));
-            }
+            // 成功静默；结果区 / SQL 日志已有反馈，仅错误时再 toast。
             clearTabResultsClearedFlag(tab.id);
 
         } else {
@@ -4184,13 +4181,10 @@ const QueryEditor: React.FC<{ tab: TabData; isActive?: boolean }> = ({ tab, isAc
                 lastExecutedEditorQueryRef.current = currentQuery;
             }
 
-            // 警告保留全量；成功不再叠后端 info / 复杂结果集文案，只轻提示。
+            // 警告保留全量；成功静默（结果区已有反馈），不再弹 success / 后端 info。
             executablePlans.forEach((plan) => {
                 if (plan.warning) message.warning(plan.warning);
             });
-            if (resultSetDataArray.length > 1 || nextResultSets.length === 0) {
-                message.success(translate('query_editor.message.execution_success'));
-            }
             clearTabResultsClearedFlag(tab.id);
 
         }

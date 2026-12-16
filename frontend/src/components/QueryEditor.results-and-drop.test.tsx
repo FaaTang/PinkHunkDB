@@ -936,7 +936,7 @@ autoFetchState.visible = false;
     expect(rendered).not.toContain('影响行数：846');
     expect(dataGridState.latestProps?.columnNames).toEqual(['dddwno', 'dddwlist']);
     expect(dataGridState.latestProps?.data?.[0]).toMatchObject({ dddwno: '001', dddwlist: 'demo' });
-    expect(messageApi.success).toHaveBeenCalledWith('OK');
+    expect(messageApi.success).not.toHaveBeenCalled();
   });
 
   it('prefers the first displayable sqlserver procedure result when empty result sets are returned', async () => {
@@ -1917,7 +1917,7 @@ storeState.languagePreference = 'en-US';
         await Promise.resolve();
       });
 
-      expect(messageApi.success).toHaveBeenCalledWith('OK');
+      expect(messageApi.success).not.toHaveBeenCalled();
       expect(messageApi.success).not.toHaveBeenCalledWith('Executed 2 statements and produced 2 result sets.');
       expect(messageApi.success).not.toHaveBeenCalledWith('已执行 2 条语句，生成 2 个结果集。');
     });
@@ -1980,7 +1980,7 @@ storeState.languagePreference = 'en-US';
         await Promise.resolve();
       });
 
-      expect(messageApi.success).toHaveBeenCalledWith('OK');
+      expect(messageApi.success).not.toHaveBeenCalled();
       expect(messageApi.success).not.toHaveBeenCalledWith('Execution succeeded.');
       expect(messageApi.success).not.toHaveBeenCalledWith('执行成功。');
     });
@@ -2024,7 +2024,7 @@ storeState.languagePreference = 'en-US';
       expect(backendApp.DBQueryMulti).toHaveBeenCalledTimes(1);
       expect(String(backendApp.DBQueryMulti.mock.calls[0][2])).toContain('select 1 as a');
       expect(String(backendApp.DBQueryMulti.mock.calls[0][2])).toContain('select 2 as b');
-      expect(messageApi.success).toHaveBeenCalledWith('OK');
+      expect(messageApi.success).not.toHaveBeenCalled();
       expect(messageApi.success).not.toHaveBeenCalledWith('Execution finished and produced 2 result sets.');
       expect(messageApi.success).not.toHaveBeenCalledWith('已执行完成，生成 2 个结果集。');
     });
@@ -2062,7 +2062,7 @@ storeState.languagePreference = 'en-US';
     expect(backendApp.DBQueryMulti).not.toHaveBeenCalled();
     expect(backendApp.DBQueryMultiTransactional).toHaveBeenCalledTimes(1);
     expect(String(backendApp.DBQueryMultiTransactional.mock.calls[0][2])).toContain('update users set active = 1 where 1 = 0');
-    expect(messageApi.success).toHaveBeenCalledWith('OK');
+    expect(messageApi.success).not.toHaveBeenCalled();
     expect(messageApi.success).not.toHaveBeenCalledWith('Execution succeeded.');
     expect(messageApi.success).not.toHaveBeenCalledWith('执行成功。');
   });

@@ -78,13 +78,7 @@ export const useSqlEditorTransactionController = ({
         ? await DBCommitTransaction(transaction.id)
         : await DBRollbackTransaction(transaction.id);
       if (res?.success) {
-        if (action === 'commit') {
-          message.success(source === 'auto'
-            ? translateMessage('data_grid.message.auto_commit_success')
-            : translateMessage('data_grid.message.transaction_committed'));
-        } else {
-          message.success(translateMessage('data_grid.message.transaction_rolled_back'));
-        }
+        // 成功静默：提交/回滚成功不弹 toast，仅失败时提示。
         return;
       }
       const detail = rawErrorDetail(res?.message);

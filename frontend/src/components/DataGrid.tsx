@@ -2929,11 +2929,8 @@ const DataGrid: React.FC<DataGridProps> = ({
                   duration: 8,
                   onClick: () => { if (onReload) onReload(); },
               });
-          } else {
-              void message.success(source === 'auto'
-                  ? translateDataGrid('data_grid.message.auto_commit_success')
-                  : translateDataGrid('data_grid.message.transaction_committed'));
           }
+          // 全量成功静默；部分命中已用 warning，失败走下方 error。
           setAddedRows([]);
           setModifiedRows({});
           setDeletedRowKeys(new Set());

@@ -409,7 +409,6 @@ describe('DataGrid layout', () => {
       'data_grid.message.preview_sql_failed',
       'data_grid.message.preview_sql_failed_detail',
       'data_grid.message.commit_failed',
-      'data_grid.message.transaction_committed',
       'data_grid.message.no_changes_to_commit',
       'data_grid.message.copied_to_clipboard',
       'data_grid.message.no_field_name',

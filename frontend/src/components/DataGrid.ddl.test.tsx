@@ -1795,7 +1795,7 @@ storeState.dataEditTransactionOptions = {
       deletes: [],
       locatorStrategy: 'primary-key',
     });
-    expect(messageApi.success).toHaveBeenCalledWith('自动提交成功');
+    expect(messageApi.success).not.toHaveBeenCalled();
     renderer!.unmount();
   });
 
