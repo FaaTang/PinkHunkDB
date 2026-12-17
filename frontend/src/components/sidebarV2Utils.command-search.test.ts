@@ -125,6 +125,82 @@ describe('sidebarV2 command search performance helpers', () => {
     ).toEqual(['node-pg-table']);
   });
 
+  it('drops unrelated connections and schemas when the keyword does not match', () => {
+    const connection = {
+      id: 'hk126',
+      name: 'test-hk-126',
+      config: { type: 'mysql', host: '172.19.100.126', port: 3306, user: 'root' },
+    };
+    const items: V2CommandSearchItem[] = [
+      {
+        key: 'node-conn-aml',
+        kind: 'node',
+        title: 'dev-aml-83',
+        meta: '172.19.100.83',
+        icon: null,
+        node: {
+          type: 'connection',
+          key: 'aml',
+          title: 'dev-aml-83',
+          dataRef: {
+            id: 'aml',
+            name: 'dev-aml-83',
+            config: { type: 'mysql', host: '172.19.100.83', port: 3306, user: 'root' },
+          },
+        },
+      },
+      {
+        key: 'node-conn-hk',
+        kind: 'node',
+        title: 'test-hk-126',
+        meta: '172.19.100.126',
+        icon: null,
+        node: {
+          type: 'connection',
+          key: 'hk126',
+          title: 'test-hk-126',
+          dataRef: connection,
+        },
+      },
+      ...['account_schema', 'channel_schema', 'file_schema', 'jobdb'].map((dbName) => ({
+        key: `node-db-${dbName}`,
+        kind: 'node' as const,
+        title: dbName,
+        meta: 'test-hk-126',
+        icon: null,
+        node: {
+          type: 'database' as const,
+          key: `hk126-${dbName}`,
+          title: dbName,
+          dataRef: { ...connection, dbName },
+        },
+      })),
+      {
+        key: 'node-table-await',
+        kind: 'node',
+        title: 't_await_job',
+        meta: 'test-hk-126 · jobdb',
+        icon: null,
+        node: {
+          type: 'table',
+          key: 'hk126-jobdb-t_await_job',
+          title: 't_await_job',
+          dataRef: { ...connection, dbName: 'jobdb', tableName: 't_await_job' },
+        },
+      },
+    ];
+
+    expect(
+      filterV2CommandSearchTreeItems(items, parseV2CommandSearchQuery('await')).map((item) => item.key),
+    ).toEqual(['node-table-await']);
+    expect(
+      filterV2CommandSearchTreeItems(
+        buildV2CommandSearchTreeIndex(items),
+        parseV2CommandSearchQuery('await'),
+      ).map((item) => item.key),
+    ).toEqual(['node-table-await']);
+  });
+
   it('prunes only cold collapsed database trees when too many object trees stay loaded', () => {
     expect(resolveSidebarDatabaseTreePruneKeys({
       treeData: [

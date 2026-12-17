@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { Checkbox } from 'antd';
 import {
   BarsOutlined,
@@ -68,7 +68,6 @@ type SidebarSearchModelArgs = {
   setSearchScopes: Dispatch<SetStateAction<SearchScope[]>>;
   setSearchValue: Dispatch<SetStateAction<string>>;
   deferredSearchValue: string;
-  deferredV2CommandSearchValue: string;
   v2CommandSearchValue: string;
   setV2CommandActiveIndex: Dispatch<SetStateAction<number>>;
   v2ExplorerFilter: V2ExplorerFilter;
@@ -102,7 +101,6 @@ export const useSidebarSearchModel = ({
   setSearchScopes,
   setSearchValue,
   deferredSearchValue,
-  deferredV2CommandSearchValue,
   v2CommandSearchValue,
   setV2CommandActiveIndex,
   v2ExplorerFilter,
@@ -466,9 +464,10 @@ export const useSidebarSearchModel = ({
     },
   ], [activeShortcutPlatform, onCreateConnection, onToggleLogPanel, shortcutOptions]);
 
+  // 结果必须跟输入框同一份即时文本。useDeferredValue 会被侧栏重渲染打断，列表会停在打开时的前 24 条。
   const v2CommandSearchQuery = useMemo(
-    () => parseV2CommandSearchQuery(deferredV2CommandSearchValue),
-    [deferredV2CommandSearchValue],
+    () => parseV2CommandSearchQuery(v2CommandSearchValue),
+    [v2CommandSearchValue],
   );
   const normalizedV2CommandSearchValue = v2CommandSearchQuery.normalizedKeyword;
   const v2CommandSearchObjectMode = v2CommandSearchQuery.mode === 'object';
@@ -574,13 +573,21 @@ export const useSidebarSearchModel = ({
     }
     return filterV2ExplorerTreeByKind(activeConnectionTreeData, v2ExplorerFilter);
   }, [activeConnectionTreeData, displayTreeData, v2ExplorerFilter]);
-  const v2TreeHorizontalScrollWidth = useMemo(
-    () => estimateV2TreeHorizontalScrollWidth(v2VisibleTreeData, treeViewportWidth),
-    [treeViewportWidth, v2VisibleTreeData],
-  );
-  const effectiveTreeHeight = v2TreeHorizontalScrollWidth
-    ? Math.max(1, treeHeight - V2_TREE_HORIZONTAL_SCROLL_BOTTOM_RESERVE)
-    : treeHeight;
+  const v2TreeHorizontalScrollWidthRef = useRef<number | undefined>(undefined);
+  const v2TreeHorizontalScrollWidth = useMemo(() => {
+    const next = estimateV2TreeHorizontalScrollWidth(
+      v2VisibleTreeData,
+      treeViewportWidth,
+      v2TreeHorizontalScrollWidthRef.current,
+    );
+    v2TreeHorizontalScrollWidthRef.current = next;
+    return next;
+  }, [treeViewportWidth, v2VisibleTreeData]);
+  // 横向滚动槽位在 CSS 里始终占着。高度若跟着开关减 32px，纵向滚动条会进出，
+  // 视口宽度跟着变，横向滚动再翻一次，资源树就会一直闪。
+  const effectiveTreeHeight = treeHeight > V2_TREE_HORIZONTAL_SCROLL_BOTTOM_RESERVE
+    ? treeHeight - V2_TREE_HORIZONTAL_SCROLL_BOTTOM_RESERVE
+    : Math.max(1, treeHeight);
   const v2TreeMetrics = useMemo(() => {
     const databaseTableCounts = new Map<React.Key, number>();
     const objectGroupCounts = new Map<React.Key, number>();

@@ -413,6 +413,14 @@ describe('Sidebar locate toolbar', () => {
     expect(menuSource).toContain("t('sidebar.v2_table_group_menu.open_overview')");
   });
 
+  it('filters the command palette from the live input instead of a deferred value', () => {
+    const source = readSourceFile('./sidebar/useSidebarSearchModel.tsx');
+
+    expect(source).toContain('parseV2CommandSearchQuery(v2CommandSearchValue)');
+    expect(source).not.toContain('parseV2CommandSearchQuery(deferredV2CommandSearchValue)');
+    expect(source).not.toContain('deferredV2CommandSearchValue');
+  });
+
   it('parses v2 command search prefixes into real search modes', () => {
     expect(parseV2CommandSearchQuery('@ payment_order')).toMatchObject({
       mode: 'object',
@@ -1148,8 +1156,10 @@ describe('Sidebar locate toolbar', () => {
     expect(source).not.toContain("overflowX: 'auto'");
     expect(source).toContain('scrollWidth={v2TreeHorizontalScrollWidth}');
     expect(utilsSource).toContain('export const V2_TREE_HORIZONTAL_SCROLL_BOTTOM_RESERVE = 32;');
-    expect(source).toContain('const effectiveTreeHeight = v2TreeHorizontalScrollWidth');
+    expect(source).toContain('treeHeight > V2_TREE_HORIZONTAL_SCROLL_BOTTOM_RESERVE');
     expect(source).toContain('treeHeight - V2_TREE_HORIZONTAL_SCROLL_BOTTOM_RESERVE');
+    expect(source).not.toContain('const effectiveTreeHeight = v2TreeHorizontalScrollWidth');
+    expect(source).toContain('Math.round(entry.contentRect.height)');
     expect(source).toContain('height={effectiveTreeHeight}');
     expect(source).toContain('treeData={v2VisibleTreeData}');
     expect(source).not.toContain('__v2-tree-horizontal-scroll-spacer__');
@@ -1220,6 +1230,18 @@ describe('Sidebar locate toolbar', () => {
     expect(veryLongWidth).toBeGreaterThan(960);
     expect(veryLongWidth).toBeLessThanOrEqual(2600);
     expect(wideWidth).toBeUndefined();
+  });
+
+  it('keeps horizontal scroll open across a small viewport width jitter', () => {
+    const nodes = [{
+      title: 't_user_authentication_base_expand_history',
+      key: 'table-auth',
+      type: 'table',
+    }] as any;
+    const opened = estimateV2TreeHorizontalScrollWidth(nodes, 280);
+    expect(opened).toBeGreaterThan(280);
+    expect(estimateV2TreeHorizontalScrollWidth(nodes, 292, opened)).toBeGreaterThan(292);
+    expect(estimateV2TreeHorizontalScrollWidth(nodes, 520, opened)).toBeUndefined();
   });
 
   it('does not repeat the active connection as an object-tree root in v2', () => {

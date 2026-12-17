@@ -432,6 +432,10 @@ const V2_TREE_HORIZONTAL_SCROLL_BASE_WIDTH = 88;
 const V2_TREE_HORIZONTAL_SCROLL_INDENT_WIDTH = 24;
 const V2_TREE_HORIZONTAL_SCROLL_AVG_CHAR_WIDTH = 8;
 const V2_TREE_HORIZONTAL_SCROLL_VIEWPORT_BUFFER = 48;
+/** 内容比视口宽过这个余量才打开横向滚动。 */
+const V2_TREE_HORIZONTAL_SCROLL_ENTER_SLACK = 8;
+/** 已经打开后，要再窄这么多才关掉，避免纵向滚动条带来的几像素宽度抖动来回翻转。 */
+const V2_TREE_HORIZONTAL_SCROLL_EXIT_SLACK = 24;
 export const V2_TREE_HORIZONTAL_SCROLL_BOTTOM_RESERVE = 32;
 /** Compact virtual-row height for the object explorer tree (IDE-dense). */
 export const V2_TREE_ITEM_HEIGHT = 18;
@@ -439,6 +443,7 @@ export const V2_TREE_ITEM_HEIGHT = 18;
 export const estimateV2TreeHorizontalScrollWidth = (
   nodes: SidebarTreeNode[],
   viewportWidth: number,
+  previousScrollWidth?: number,
 ): number | undefined => {
   const safeViewportWidth = Math.max(0, Math.ceil(viewportWidth || 0));
   let estimatedContentWidth = safeViewportWidth;
@@ -460,7 +465,11 @@ export const estimateV2TreeHorizontalScrollWidth = (
   };
   visit(nodes, 0);
 
-  if (estimatedContentWidth <= safeViewportWidth + 8) {
+  const overflow = estimatedContentWidth - safeViewportWidth;
+  const keepOpen = typeof previousScrollWidth === 'number'
+    && previousScrollWidth > safeViewportWidth
+    && overflow > V2_TREE_HORIZONTAL_SCROLL_ENTER_SLACK - V2_TREE_HORIZONTAL_SCROLL_EXIT_SLACK;
+  if (overflow <= V2_TREE_HORIZONTAL_SCROLL_ENTER_SLACK && !keepOpen) {
     return undefined;
   }
   const scrollWidth = Math.min(

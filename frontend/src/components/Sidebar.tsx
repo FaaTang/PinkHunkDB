@@ -558,7 +558,6 @@ const Sidebar: React.FC<{
   const commandSearchInputRef = useRef<any>(null);
   const [isV2CommandSearchOpen, setIsV2CommandSearchOpen] = useState(false);
   const [v2CommandSearchValue, setV2CommandSearchValue] = useState('');
-  const deferredV2CommandSearchValue = useDeferredValue(v2CommandSearchValue);
   const [v2CommandActiveIndex, setV2CommandActiveIndex] = useState(0);
   const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([]);
   const [autoExpandParent, setAutoExpandParent] = useState(true);
@@ -674,7 +673,7 @@ const Sidebar: React.FC<{
           return;
       }
       const nextFilter = resolveV2CommandSearchPersistentFilter({
-          commandSearchValue: deferredV2CommandSearchValue,
+          commandSearchValue: v2CommandSearchValue,
           persistedFilter: v2PersistedSidebarFilter,
           enabled: v2CommandSearchPersistentFilterEnabled,
           isOpen: isV2CommandSearchOpen,
@@ -684,7 +683,7 @@ const Sidebar: React.FC<{
           setAppearance({ sidebarPersistedFilter: nextFilter });
       }, 160);
       return () => window.clearTimeout(timer);
-  }, [deferredV2CommandSearchValue, isV2CommandSearchOpen, setAppearance, v2CommandSearchPersistentFilterEnabled, v2PersistedSidebarFilter]);
+  }, [isV2CommandSearchOpen, setAppearance, v2CommandSearchPersistentFilterEnabled, v2CommandSearchValue, v2PersistedSidebarFilter]);
 
   const toggleV2CommandSearchPersistentFilter = useCallback((enabled: boolean) => {
       const nextFilter = enabled ? v2CommandSearchValue.trim() : '';
@@ -751,8 +750,10 @@ const Sidebar: React.FC<{
       if (!treeContainerRef.current) return;
       const resizeObserver = new ResizeObserver(entries => {
           for (let entry of entries) {
-              setTreeHeight(entry.contentRect.height);
-              setTreeViewportWidth(entry.contentRect.width);
+              const nextHeight = Math.round(entry.contentRect.height);
+              const nextWidth = Math.round(entry.contentRect.width);
+              setTreeHeight((prev) => (prev === nextHeight ? prev : nextHeight));
+              setTreeViewportWidth((prev) => (prev === nextWidth ? prev : nextWidth));
           }
       });
       resizeObserver.observe(treeContainerRef.current);
@@ -2416,7 +2417,6 @@ const Sidebar: React.FC<{
       setSearchScopes,
       setSearchValue,
       deferredSearchValue,
-      deferredV2CommandSearchValue,
       v2CommandSearchValue,
       setV2CommandActiveIndex,
       v2ExplorerFilter,
